@@ -39,7 +39,8 @@ static constexpr uint16_t MAX_ANALOG_INPUT_VALUE = 4095;
 static constexpr int RULE_TRIGGER_DOUBLE_CLICK = -1;            // Double-click trigger condition on digital inputs
 static constexpr uint16_t DEFAULT_DOUBLE_CLICK_WINDOW_MS = 400; // Max inter-click gap for double-click detection
 static constexpr uint8_t MAX_ANALOG_RANGE_RULES = 6;         // Max independent value-range rules per analog_input pin
-static constexpr uint8_t MAX_RULE_ACTIONS_PER_SIDE = 6;      // Max actions per HIGH/LOW digital edge
+static constexpr uint8_t MAX_RULE_ACTIONS_PER_SIDE = 12;     // Max actions per HIGH/LOW digital edge
+static constexpr uint8_t MAX_ANALOG_RANGE_ACTIONS_PER_EDGE = 6; // Max ordered actions per enter/exit edge
 static constexpr uint8_t MAX_RULE_CONDITIONS_PER_ACTION = 4; // Max guard conditions per action/range
 
 constexpr bool isLocalGpioPin(int pin) {
@@ -361,8 +362,8 @@ struct AnalogRangeRule {
   uint8_t conditionLogic;
   bool enabled : 1;
   RuleCondition conditions[MAX_RULE_CONDITIONS_PER_ACTION];
-  AnalogRangeAction onEnterActions[MAX_RULE_ACTIONS_PER_SIDE];
-  AnalogRangeAction onExitActions[MAX_RULE_ACTIONS_PER_SIDE];
+  AnalogRangeAction onEnterActions[MAX_ANALOG_RANGE_ACTIONS_PER_EDGE];
+  AnalogRangeAction onExitActions[MAX_ANALOG_RANGE_ACTIONS_PER_EDGE];
 
   void reset() {
     minValue = 0;
@@ -376,7 +377,7 @@ struct AnalogRangeRule {
     for (uint8_t i = 0; i < MAX_RULE_CONDITIONS_PER_ACTION; ++i) {
       conditions[i].reset();
     }
-    for (uint8_t i = 0; i < MAX_RULE_ACTIONS_PER_SIDE; ++i) {
+    for (uint8_t i = 0; i < MAX_ANALOG_RANGE_ACTIONS_PER_EDGE; ++i) {
       onEnterActions[i].reset();
       onExitActions[i].reset();
     }

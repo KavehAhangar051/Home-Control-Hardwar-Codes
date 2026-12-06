@@ -181,11 +181,11 @@ constexpr size_t MAX_V8_BLOB_SIZE =
      (sizeof(StoredRuleAction) + 1U + (MAX_RULE_CONDITIONS_PER_ACTION * sizeof(StoredRuleCondition)))) +
     (MAX_ANALOG_RANGE_RULES *
      (sizeof(StoredAnalogRangeHeaderV8) + (MAX_RULE_CONDITIONS_PER_ACTION * sizeof(StoredRuleCondition)) +
-      (2U * MAX_RULE_ACTIONS_PER_SIDE * sizeof(StoredAnalogRangeActionV8))));
+      (2U * MAX_ANALOG_RANGE_ACTIONS_PER_EDGE * sizeof(StoredAnalogRangeActionV8))));
 
 constexpr size_t MAX_V9_BLOB_SIZE =
     MAX_V8_BLOB_SIZE +
-    ((2U * MAX_RULE_ACTIONS_PER_SIDE + (2U * MAX_ANALOG_RANGE_RULES * MAX_RULE_ACTIONS_PER_SIDE)) *
+    ((2U * MAX_RULE_ACTIONS_PER_SIDE + (2U * MAX_ANALOG_RANGE_RULES * MAX_ANALOG_RANGE_ACTIONS_PER_EDGE)) *
      sizeof(StoredRuleEffectV9));
 
 static_assert(sizeof(StoredRuleActionV2) == 11, "Unexpected stored RuleActionV2 layout");
@@ -902,8 +902,8 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
         StoredAnalogRangeHeaderV8 rawHeader{};
         memcpy(&rawHeader, recordBuf.v8Buf + offset, sizeof(rawHeader));
         offset += sizeof(rawHeader);
-        if ((rawHeader.flags & 0xFEU) != 0U || rawHeader.enterActionCount > MAX_RULE_ACTIONS_PER_SIDE ||
-            rawHeader.exitActionCount > MAX_RULE_ACTIONS_PER_SIDE || rawHeader.minValue > maxAdcVal ||
+        if ((rawHeader.flags & 0xFEU) != 0U || rawHeader.enterActionCount > MAX_ANALOG_RANGE_ACTIONS_PER_EDGE ||
+            rawHeader.exitActionCount > MAX_ANALOG_RANGE_ACTIONS_PER_EDGE || rawHeader.minValue > maxAdcVal ||
             rawHeader.maxValue > maxAdcVal || rawHeader.minValue > rawHeader.maxValue ||
             rawHeader.hysteresis > static_cast<uint16_t>(maxAdcVal / 2U) || (rawHeader.conditionMeta & 0xE0U) != 0U) {
           Serial.printf("[SegStorage] Bank %c (v8) rejected: invalid range header in %s\n", bank, key);
@@ -1158,8 +1158,8 @@ bool saveSegmentConfigSnapshot(const ParseResult* parsed, const PinManager* pinM
     }
     for (uint8_t r = 0; r < hdr.analogRangeCount; ++r) {
       const AnalogRangeRule& sourceRange = segment.rule.analogRanges[r];
-      if (sourceRange.enterActionCount > MAX_RULE_ACTIONS_PER_SIDE ||
-          sourceRange.exitActionCount > MAX_RULE_ACTIONS_PER_SIDE ||
+      if (sourceRange.enterActionCount > MAX_ANALOG_RANGE_ACTIONS_PER_EDGE ||
+          sourceRange.exitActionCount > MAX_ANALOG_RANGE_ACTIONS_PER_EDGE ||
           sourceRange.conditionCount > MAX_RULE_CONDITIONS_PER_ACTION) {
         writeOk = false;
         break;

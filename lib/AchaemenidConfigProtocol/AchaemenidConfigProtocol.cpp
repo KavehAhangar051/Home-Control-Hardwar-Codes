@@ -471,7 +471,7 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
           AnalogRangeRule& range = rule.analogRanges[rangeId];
           uint8_t& actionCount = isExit ? range.exitActionCount : range.enterActionCount;
           AnalogRangeAction* actions = isExit ? range.onExitActions : range.onEnterActions;
-          if ((isEnter || isExit) && isValidManagedPin(targetPin) && actionCount < MAX_RULE_ACTIONS_PER_SIDE) {
+          if ((isEnter || isExit) && isValidManagedPin(targetPin) && actionCount < MAX_ANALOG_RANGE_ACTIONS_PER_EDGE) {
             const int rawAval = kvp.getInt("aval", RULE_ANALOG_VALUE_UNSET);
             const int rawMode = kvp.getInt("am", RULE_ANALOG_MODE_SET);
             const int rawStep = kvp.getInt("sd", 10);
@@ -970,7 +970,7 @@ bool parseBinaryAnalogRangeUpdate(const uint8_t* payload, size_t len, int& outIn
 
       if (minVal > MAX_ANALOG_INPUT_VALUE || maxVal > MAX_ANALOG_INPUT_VALUE ||
           hysteresis > (MAX_ANALOG_INPUT_VALUE / 2U) || (rangeFlags & 0xFEU) != 0U ||
-          enterCount > MAX_RULE_ACTIONS_PER_SIDE || exitCount > MAX_RULE_ACTIONS_PER_SIDE ||
+          enterCount > MAX_ANALOG_RANGE_ACTIONS_PER_EDGE || exitCount > MAX_ANALOG_RANGE_ACTIONS_PER_EDGE ||
           (conditionMeta & 0xE0U) != 0U) {
         return false;
       }

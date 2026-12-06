@@ -79,7 +79,8 @@ HOT_PATH uint8_t AnalogRangeEvaluator::evaluate(int sourcePin, uint16_t value, u
     const bool entered = ((nextMask >> i) & 1U) != 0U;
     const AnalogRangeAction* actions = entered ? range.onEnterActions : range.onExitActions;
     const uint8_t rawCount = entered ? range.enterActionCount : range.exitActionCount;
-    const uint8_t actionCount = rawCount <= MAX_RULE_ACTIONS_PER_SIDE ? rawCount : MAX_RULE_ACTIONS_PER_SIDE;
+    const uint8_t actionCount =
+        rawCount <= MAX_ANALOG_RANGE_ACTIONS_PER_EDGE ? rawCount : MAX_ANALOG_RANGE_ACTIONS_PER_EDGE;
 
     INFOF("[AnalogRule] GPIO%d val=%u %s range[%u] [%u..%u] (hyst=%u) actions=%u", sourcePin,
           static_cast<unsigned int>(value), entered ? "ENTERED" : "EXITED", static_cast<unsigned int>(i),
