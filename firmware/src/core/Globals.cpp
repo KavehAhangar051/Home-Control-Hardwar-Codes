@@ -22,6 +22,7 @@ uniuno::AchaemenidWebSocketServer* wsServer = nullptr;
 uniuno::MqttCommandDispatcher* mqttDispatcher = nullptr;
 RuleEngine* ruleEngine = nullptr;
 BootManager* bootManager = nullptr;
+uniuno::LightingEffectManager lightingEffects;
 uniuno::ISegmentStorage* segmentStorage = nullptr;
 uniuno::IAuxNodeStorage* auxNodeStorage = nullptr;
 

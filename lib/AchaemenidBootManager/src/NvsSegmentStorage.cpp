@@ -12,7 +12,8 @@ constexpr uint8_t STORAGE_VERSION_V4 = 4;
 constexpr uint8_t STORAGE_VERSION_V5 = 5;
 constexpr uint8_t STORAGE_VERSION_V6 = 6;
 constexpr uint8_t STORAGE_VERSION_V7 = 7;
-constexpr uint8_t STORAGE_VERSION = 8;
+constexpr uint8_t STORAGE_VERSION_V8 = 8;
+constexpr uint8_t STORAGE_VERSION = 9;
 constexpr char NVS_NAMESPACE[] = "AchaemenidSeg";
 
 #pragma pack(push, 1)
@@ -154,6 +155,13 @@ struct StoredRuleCondition {
   int8_t sourcePin;
   uint8_t op;
 };
+struct StoredRuleEffectV9 {
+  uint16_t intervalMs;
+  uint8_t repeatCount;
+  uint8_t minPercent;
+  uint8_t maxPercent;
+  uint8_t flags;
+};
 #pragma pack(pop)
 
 constexpr size_t MAX_V6_BLOB_SIZE = sizeof(StoredSegmentHeaderV6) + (4U * sizeof(StoredRuleAction)) +
@@ -175,12 +183,18 @@ constexpr size_t MAX_V8_BLOB_SIZE =
      (sizeof(StoredAnalogRangeHeaderV8) + (MAX_RULE_CONDITIONS_PER_ACTION * sizeof(StoredRuleCondition)) +
       (2U * MAX_RULE_ACTIONS_PER_SIDE * sizeof(StoredAnalogRangeActionV8))));
 
+constexpr size_t MAX_V9_BLOB_SIZE =
+    MAX_V8_BLOB_SIZE +
+    ((2U * MAX_RULE_ACTIONS_PER_SIDE + (2U * MAX_ANALOG_RANGE_RULES * MAX_RULE_ACTIONS_PER_SIDE)) *
+     sizeof(StoredRuleEffectV9));
+
 static_assert(sizeof(StoredRuleActionV2) == 11, "Unexpected stored RuleActionV2 layout");
 static_assert(sizeof(StoredRuleAction) == 13, "Unexpected stored RuleAction layout");
 static_assert(sizeof(StoredAnalogRangeRule) == 12, "Unexpected stored AnalogRangeRule layout");
 static_assert(sizeof(StoredAnalogRangeHeaderV8) == 10, "Unexpected stored AnalogRangeHeaderV8 layout");
 static_assert(sizeof(StoredAnalogRangeActionV8) == 5, "Unexpected stored AnalogRangeActionV8 layout");
 static_assert(sizeof(StoredRuleCondition) == 6, "Unexpected stored RuleCondition layout");
+static_assert(sizeof(StoredRuleEffectV9) == 6, "Unexpected stored StoredRuleEffectV9 layout");
 static_assert(sizeof(StoredSegmentHeaderV6) == 70, "Unexpected stored StoredSegmentHeaderV6 layout");
 
 void copyActionToStorage(const RuleAction& source, StoredRuleAction& target) {
@@ -221,7 +235,7 @@ bool copyActionFromStorage(const StoredRuleAction& source, RuleAction& target) {
   const uint8_t stepUnit = static_cast<uint8_t>((packed >> 4) & 0x01U);
   const bool powerToggle = (packed & 0x20U) != 0U;
   if (!isValidManagedPin(source.targetPin) || source.actionState > 1 || (packed & 0xC0U) != 0U ||
-      actionType > ACTION_FOR_DURATION || analogMode > RULE_ANALOG_MODE_POWER ||
+      actionType > ACTION_FOR_DURATION || analogMode > RULE_ANALOG_MODE_EFFECT ||
       (powerToggle && analogMode != RULE_ANALOG_MODE_POWER) || source.delay < 0 || source.delay > 60)
     return false;
   if (!isValidDigitalHoldTime(source.requiredHoldTime)) return false;
@@ -230,7 +244,7 @@ bool copyActionFromStorage(const StoredRuleAction& source, RuleAction& target) {
           ? (source.targetValue != 0 && source.targetValue >= -MAX_ANALOG_OUTPUT_VALUE &&
              source.targetValue <= MAX_ANALOG_OUTPUT_VALUE &&
              (stepUnit != RULE_ANALOG_STEP_PERCENT || (source.targetValue >= -100 && source.targetValue <= 100)))
-          : (analogMode == RULE_ANALOG_MODE_POWER
+          : ((analogMode == RULE_ANALOG_MODE_POWER || analogMode == RULE_ANALOG_MODE_EFFECT)
                  ? source.targetValue == RULE_ANALOG_VALUE_UNSET
                  : (source.targetValue == RULE_ANALOG_VALUE_UNSET ||
                     (source.targetValue >= 0 && source.targetValue <= MAX_ANALOG_OUTPUT_VALUE)));
@@ -290,12 +304,12 @@ bool copyRangeActionToStorage(const AnalogRangeAction& source, StoredAnalogRange
           ? (source.targetValue != 0 && source.targetValue >= -MAX_ANALOG_OUTPUT_VALUE &&
              source.targetValue <= MAX_ANALOG_OUTPUT_VALUE &&
              (source.stepUnit != RULE_ANALOG_STEP_PERCENT || (source.targetValue >= -100 && source.targetValue <= 100)))
-          : (source.analogMode == RULE_ANALOG_MODE_POWER
+          : ((source.analogMode == RULE_ANALOG_MODE_POWER || source.analogMode == RULE_ANALOG_MODE_EFFECT)
                  ? source.targetValue == RULE_ANALOG_VALUE_UNSET
                  : (source.targetValue == RULE_ANALOG_VALUE_UNSET ||
                     (source.targetValue >= 0 && source.targetValue <= MAX_ANALOG_OUTPUT_VALUE)));
   if (!isValidManagedPin(source.targetPin) || source.actionType > ACTION_FOR_DURATION ||
-      source.analogMode > RULE_ANALOG_MODE_POWER || source.stepUnit > RULE_ANALOG_STEP_RAW || source.delay > 60 ||
+      source.analogMode > RULE_ANALOG_MODE_EFFECT || source.stepUnit > RULE_ANALOG_STEP_RAW || source.delay > 60 ||
       (source.powerToggle && source.analogMode != RULE_ANALOG_MODE_POWER) || !validTargetValue) {
     return false;
   }
@@ -319,11 +333,11 @@ bool copyRangeActionFromStorage(const StoredAnalogRangeActionV8& source, AnalogR
           ? (source.targetValue != 0 && source.targetValue >= -MAX_ANALOG_OUTPUT_VALUE &&
              source.targetValue <= MAX_ANALOG_OUTPUT_VALUE &&
              (stepUnit != RULE_ANALOG_STEP_PERCENT || (source.targetValue >= -100 && source.targetValue <= 100)))
-          : (analogMode == RULE_ANALOG_MODE_POWER
+          : ((analogMode == RULE_ANALOG_MODE_POWER || analogMode == RULE_ANALOG_MODE_EFFECT)
                  ? source.targetValue == RULE_ANALOG_VALUE_UNSET
                  : (source.targetValue == RULE_ANALOG_VALUE_UNSET ||
                     (source.targetValue >= 0 && source.targetValue <= MAX_ANALOG_OUTPUT_VALUE)));
-  if (!isValidManagedPin(source.targetPin) || (source.flags & 0x80U) != 0U || analogMode > RULE_ANALOG_MODE_POWER ||
+  if (!isValidManagedPin(source.targetPin) || (source.flags & 0x80U) != 0U || analogMode > RULE_ANALOG_MODE_EFFECT ||
       actionType > ACTION_FOR_DURATION || (powerToggle && analogMode != RULE_ANALOG_MODE_POWER) || source.delay > 60 ||
       !validTargetValue) {
     return false;
@@ -339,6 +353,30 @@ bool copyRangeActionFromStorage(const StoredAnalogRangeActionV8& source, AnalogR
   target.actionState = (analogMode == RULE_ANALOG_MODE_SET && source.targetValue >= 0) ? source.targetValue > 0
                                                                                        : (source.flags & 0x01U) != 0U;
   return true;
+}
+
+size_t writeEffectToBlob(const RuleEffectConfig& effect, uint8_t* dst, size_t offset) {
+  StoredRuleEffectV9 se{};
+  se.intervalMs = effect.intervalMs;
+  se.repeatCount = effect.repeatCount;
+  se.minPercent = effect.minPercent;
+  se.maxPercent = effect.maxPercent;
+  se.flags = effect.flags;
+  memcpy(dst + offset, &se, sizeof(se));
+  return offset + sizeof(se);
+}
+
+bool readEffectFromBlob(const uint8_t* src, size_t blobLen, size_t& offset, RuleEffectConfig& outEffect) {
+  if (offset + sizeof(StoredRuleEffectV9) > blobLen) return false;
+  StoredRuleEffectV9 se{};
+  memcpy(&se, src + offset, sizeof(se));
+  offset += sizeof(se);
+  outEffect.intervalMs = se.intervalMs;
+  outEffect.repeatCount = se.repeatCount;
+  outEffect.minPercent = se.minPercent;
+  outEffect.maxPercent = se.maxPercent;
+  outEffect.flags = se.flags;
+  return outEffect.isValid();
 }
 
 uint8_t encodeConditionMeta(uint8_t count, uint8_t logic) {
@@ -399,9 +437,9 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
 
   const int count = prefs.getInt(countKey, -1);
   const uint8_t version = prefs.getUChar(versionKey, 0);
-  if ((version != STORAGE_VERSION && version != STORAGE_VERSION_V7 && version != STORAGE_VERSION_V6 &&
-       version != STORAGE_VERSION_V5 && version != STORAGE_VERSION_V4 && version != STORAGE_VERSION_V3 &&
-       version != STORAGE_VERSION_V2) ||
+  if ((version != STORAGE_VERSION && version != STORAGE_VERSION_V8 && version != STORAGE_VERSION_V7 &&
+       version != STORAGE_VERSION_V6 && version != STORAGE_VERSION_V5 && version != STORAGE_VERSION_V4 &&
+       version != STORAGE_VERSION_V3 && version != STORAGE_VERSION_V2) ||
       count < 0 || count > MAX_SEGMENTS) {
     return false;
   }
@@ -411,7 +449,7 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
     StoredSegmentV3 v3;
     StoredSegmentV4 v4;
     StoredSegmentV5 v5;
-    uint8_t v8Buf[MAX_V8_BLOB_SIZE];
+    uint8_t v8Buf[MAX_V9_BLOB_SIZE];
   } recordBuf;
 
   char key[16];
@@ -713,11 +751,13 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
       continue;
     }
 
-    // V6 / V7 compact variable-length record
+    // V6 / V7 / V8 / V9 compact variable-length record
     const bool isV6 = (version == STORAGE_VERSION_V6);
     const bool isV7 = (version == STORAGE_VERSION_V7);
-    const bool isV8 = (version == STORAGE_VERSION);
-    const size_t maxBlob = isV6 ? MAX_V6_BLOB_SIZE : (isV7 ? MAX_V7_BLOB_SIZE : MAX_V8_BLOB_SIZE);
+    const bool isV8 = (version == STORAGE_VERSION_V8);
+    const bool isV9 = (version == STORAGE_VERSION);
+    const bool usesStructuredRange = (isV8 || isV9);
+    const size_t maxBlob = isV6 ? MAX_V6_BLOB_SIZE : (isV7 ? MAX_V7_BLOB_SIZE : (isV8 ? MAX_V8_BLOB_SIZE : MAX_V9_BLOB_SIZE));
     const size_t blobLen = prefs.getBytesLength(key);
     if (blobLen < sizeof(StoredSegmentHeaderV6) || blobLen > maxBlob) {
       Serial.printf("[SegStorage] Bank %c (v%u) rejected: invalid blob size %u for %s\n", bank,
@@ -820,6 +860,10 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
                         static_cast<unsigned int>(version), key);
           return false;
         }
+        if (isV9 && action.analogMode == RULE_ANALOG_MODE_EFFECT &&
+            !readEffectFromBlob(recordBuf.v8Buf, blobLen, offset, action.effect)) {
+          return false;
+        }
       }
       segment.rule.highActions[segment.rule.highActionCount++] = action;
     }
@@ -842,12 +886,16 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
                         static_cast<unsigned int>(version), key);
           return false;
         }
+        if (isV9 && action.analogMode == RULE_ANALOG_MODE_EFFECT &&
+            !readEffectFromBlob(recordBuf.v8Buf, blobLen, offset, action.effect)) {
+          return false;
+        }
       }
       segment.rule.lowActions[segment.rule.lowActionCount++] = action;
     }
     for (uint8_t r = 0; r < hdr.analogRangeCount; ++r) {
       AnalogRangeRule range;
-      if (isV8) {
+      if (usesStructuredRange) {
         if (offset + sizeof(StoredAnalogRangeHeaderV8) > blobLen) {
           return false;
         }
@@ -882,6 +930,10 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
             Serial.printf("[SegStorage] Bank %c (v8) rejected: invalid range entry action in %s\n", bank, key);
             return false;
           }
+          if (isV9 && range.onEnterActions[range.enterActionCount].analogMode == RULE_ANALOG_MODE_EFFECT &&
+              !readEffectFromBlob(recordBuf.v8Buf, blobLen, offset, range.onEnterActions[range.enterActionCount].effect)) {
+            return false;
+          }
           ++range.enterActionCount;
         }
         for (uint8_t a = 0; a < rawHeader.exitActionCount; ++a) {
@@ -893,6 +945,10 @@ bool loadBank(Preferences& prefs, char bank, ParseResult& out) {
           offset += sizeof(rawAction);
           if (!copyRangeActionFromStorage(rawAction, range.onExitActions[range.exitActionCount])) {
             Serial.printf("[SegStorage] Bank %c (v8) rejected: invalid range exit action in %s\n", bank, key);
+            return false;
+          }
+          if (isV9 && range.onExitActions[range.exitActionCount].analogMode == RULE_ANALOG_MODE_EFFECT &&
+              !readEffectFromBlob(recordBuf.v8Buf, blobLen, offset, range.onExitActions[range.exitActionCount].effect)) {
             return false;
           }
           ++range.exitActionCount;
@@ -997,7 +1053,7 @@ bool saveSegmentConfigSnapshot(const ParseResult* parsed, const PinManager* pinM
   char key[16];
   int savedCount = 0;
   bool writeOk = true;
-  uint8_t blob[MAX_V8_BLOB_SIZE];
+  uint8_t blob[MAX_V9_BLOB_SIZE];
 
   for (int i = 0; i < MAX_SEGMENTS; ++i) {
     SegmentConfig segmentSnapshot;
@@ -1084,6 +1140,9 @@ bool saveSegmentConfigSnapshot(const ParseResult* parsed, const PinManager* pinM
       offset += sizeof(act);
       blob[offset++] = encodeConditionMeta(srcAct.conditionCount, srcAct.conditionLogic);
       offset = writeConditionsToBlob(srcAct.conditions, srcAct.conditionCount, blob, offset);
+      if (srcAct.analogMode == RULE_ANALOG_MODE_EFFECT) {
+        offset = writeEffectToBlob(srcAct.effect, blob, offset);
+      }
     }
     for (int a = 0; a < hdr.lowActionCount; ++a) {
       const RuleAction& srcAct = segment.rule.lowActions[a];
@@ -1093,6 +1152,9 @@ bool saveSegmentConfigSnapshot(const ParseResult* parsed, const PinManager* pinM
       offset += sizeof(act);
       blob[offset++] = encodeConditionMeta(srcAct.conditionCount, srcAct.conditionLogic);
       offset = writeConditionsToBlob(srcAct.conditions, srcAct.conditionCount, blob, offset);
+      if (srcAct.analogMode == RULE_ANALOG_MODE_EFFECT) {
+        offset = writeEffectToBlob(srcAct.effect, blob, offset);
+      }
     }
     for (uint8_t r = 0; r < hdr.analogRangeCount; ++r) {
       const AnalogRangeRule& sourceRange = segment.rule.analogRanges[r];
@@ -1130,6 +1192,9 @@ bool saveSegmentConfigSnapshot(const ParseResult* parsed, const PinManager* pinM
         }
         memcpy(blob + offset, &action, sizeof(action));
         offset += sizeof(action);
+        if (sourceRange.onEnterActions[a].analogMode == RULE_ANALOG_MODE_EFFECT) {
+          offset = writeEffectToBlob(sourceRange.onEnterActions[a].effect, blob, offset);
+        }
       }
       if (!writeOk) break;
       for (uint8_t a = 0; a < sourceRange.exitActionCount; ++a) {
@@ -1140,6 +1205,9 @@ bool saveSegmentConfigSnapshot(const ParseResult* parsed, const PinManager* pinM
         }
         memcpy(blob + offset, &action, sizeof(action));
         offset += sizeof(action);
+        if (sourceRange.onExitActions[a].analogMode == RULE_ANALOG_MODE_EFFECT) {
+          offset = writeEffectToBlob(sourceRange.onExitActions[a].effect, blob, offset);
+        }
       }
       if (!writeOk) break;
     }

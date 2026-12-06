@@ -297,6 +297,59 @@ struct AuxNodesBootstrappedEvent {
   int nodeCount;
 };
 
+/**
+ * @struct LightingEffectCommandEvent
+ * @brief Lightweight unified event to start or stop autonomous ESP32 lighting effects
+ *        (either from MQTT/WS opcode 0x15 or from hardware RuleEngine actions).
+ */
+struct LightingEffectCommandEvent {
+  static constexpr const char* Name = "lighting.effect_command";
+  static constexpr uint8_t MAX_PINS = 16;
+
+  bool isStart = false;
+  bool applyEndBehavior = true;
+  LightingEffectType effectType = LIGHT_EFFECT_BLINK;
+  LightingEffectEndBehavior endBehavior = LIGHT_EFFECT_END_RESTORE;
+  uint16_t intervalMs = DEFAULT_EFFECT_INTERVAL_MS;
+  uint16_t durationSec = 0;
+  uint8_t repeatCount = 0;
+  uint8_t minPercent = 0;
+  uint8_t maxPercent = EFFECT_PEAK_CURRENT;
+  uint8_t pinCount = 0; // On stop: 0 means stop all active effects
+  uint8_t pins[MAX_PINS] = {};
+
+  static LightingEffectCommandEvent startSingle(int pin, const RuleEffectConfig& cfg, uint16_t durSec = 0) {
+    LightingEffectCommandEvent evt;
+    evt.isStart = true;
+    evt.applyEndBehavior = true;
+    evt.effectType = cfg.effectType();
+    evt.endBehavior = cfg.endBehavior();
+    evt.intervalMs = cfg.intervalMs;
+    evt.durationSec = durSec;
+    evt.repeatCount = cfg.repeatCount;
+    evt.minPercent = cfg.minPercent;
+    evt.maxPercent = cfg.maxPercent;
+    if (isValidManagedPin(pin)) {
+      evt.pinCount = 1;
+      evt.pins[0] = static_cast<uint8_t>(pin);
+    }
+    return evt;
+  }
+
+  static LightingEffectCommandEvent stopSingle(int pin, bool applyEnd = false,
+                                               LightingEffectEndBehavior behavior = LIGHT_EFFECT_END_RESTORE) {
+    LightingEffectCommandEvent evt;
+    evt.isStart = false;
+    evt.applyEndBehavior = applyEnd;
+    evt.endBehavior = behavior;
+    if (isValidManagedPin(pin)) {
+      evt.pinCount = 1;
+      evt.pins[0] = static_cast<uint8_t>(pin);
+    }
+    return evt;
+  }
+};
+
 namespace uniuno {
 
 /**

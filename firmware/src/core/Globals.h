@@ -8,6 +8,7 @@
 #include <Timer/Timer.h>
 #include <Events/EventDispatcher.h>
 #include <Core/Async/Executor.h>
+#include "LightingEffectManager.h"
 // Forward declarations
 namespace uniuno {
 class AchaemenidWebSocketClient;
@@ -41,6 +42,7 @@ extern uniuno::AchaemenidWebSocketServer* wsServer;
 extern uniuno::MqttCommandDispatcher* mqttDispatcher;
 extern RuleEngine* ruleEngine;
 extern BootManager* bootManager;
+extern uniuno::LightingEffectManager lightingEffects;
 extern uniuno::ISegmentStorage* segmentStorage;
 extern uniuno::IAuxNodeStorage* auxNodeStorage;
 

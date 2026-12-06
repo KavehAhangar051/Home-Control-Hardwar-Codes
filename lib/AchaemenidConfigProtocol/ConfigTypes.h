@@ -165,9 +165,70 @@ inline bool isValidDigitalHoldTime(int32_t holdTime) {
 
 enum RuleActionType : uint8_t { ACTION_IMMEDIATE = 0, ACTION_AFTER_DELAY = 1, ACTION_FOR_DURATION = 2 };
 
-enum RuleAnalogMode : uint8_t { RULE_ANALOG_MODE_SET = 0, RULE_ANALOG_MODE_STEP = 1, RULE_ANALOG_MODE_POWER = 2 };
+enum RuleAnalogMode : uint8_t {
+  RULE_ANALOG_MODE_SET = 0,
+  RULE_ANALOG_MODE_STEP = 1,
+  RULE_ANALOG_MODE_POWER = 2,
+  RULE_ANALOG_MODE_EFFECT = 3
+};
 
 enum RuleAnalogStepUnit : uint8_t { RULE_ANALOG_STEP_PERCENT = 0, RULE_ANALOG_STEP_RAW = 1 };
+
+enum LightingEffectType : uint8_t { LIGHT_EFFECT_BLINK = 0, LIGHT_EFFECT_FADE = 1 };
+
+enum LightingEffectEndBehavior : uint8_t {
+  LIGHT_EFFECT_END_RESTORE = 0,
+  LIGHT_EFFECT_END_OFF = 1,
+  LIGHT_EFFECT_END_ON = 2
+};
+
+static constexpr uint16_t MIN_EFFECT_INTERVAL_MS = 100;
+static constexpr uint16_t MAX_EFFECT_INTERVAL_MS = 30000;
+static constexpr uint16_t DEFAULT_EFFECT_INTERVAL_MS = 1000;
+static constexpr uint16_t MAX_EFFECT_DURATION_SEC = 3600;
+static constexpr uint8_t MAX_EFFECT_REPEAT_COUNT = 250;
+static constexpr uint8_t EFFECT_PEAK_CURRENT = 255;
+
+struct RuleEffectConfig {
+  uint16_t intervalMs; // Blink half-period (ms) OR full Fade cycle duration (ms)
+  uint8_t repeatCount; // 0 = continuous/timed, 1..250 = finite cycles
+  uint8_t minPercent;  // 0..100 (analog fade minimum %)
+  uint8_t maxPercent;  // 0..100, or EFFECT_PEAK_CURRENT (255 = use active/current peak)
+  uint8_t flags;       // bit0=effectType (0=blink,1=fade), bits1..2=endBehavior (0=restore,1=off,2=on)
+
+  void reset() {
+    intervalMs = DEFAULT_EFFECT_INTERVAL_MS;
+    repeatCount = 0;
+    minPercent = 0;
+    maxPercent = EFFECT_PEAK_CURRENT;
+    flags = 0;
+  }
+
+  LightingEffectType effectType() const {
+    return (flags & 0x01U) != 0U ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
+  }
+
+  LightingEffectEndBehavior endBehavior() const {
+    const uint8_t raw = static_cast<uint8_t>((flags >> 1) & 0x03U);
+    return raw <= LIGHT_EFFECT_END_ON ? static_cast<LightingEffectEndBehavior>(raw) : LIGHT_EFFECT_END_RESTORE;
+  }
+
+  void setFlags(LightingEffectType type, LightingEffectEndBehavior endMode) {
+    const uint8_t typeBit = (type == LIGHT_EFFECT_FADE) ? 0x01U : 0x00U;
+    const uint8_t endBits = static_cast<uint8_t>(static_cast<uint8_t>(endMode) & 0x03U);
+    flags = static_cast<uint8_t>(typeBit | (endBits << 1));
+  }
+
+  bool isValid() const {
+    return intervalMs >= MIN_EFFECT_INTERVAL_MS && intervalMs <= MAX_EFFECT_INTERVAL_MS &&
+           repeatCount <= MAX_EFFECT_REPEAT_COUNT && minPercent <= 100 &&
+           (maxPercent <= 100 || maxPercent == EFFECT_PEAK_CURRENT) &&
+           (maxPercent == EFFECT_PEAK_CURRENT || minPercent <= maxPercent) && (flags & 0xF8U) == 0U &&
+           static_cast<uint8_t>((flags >> 1) & 0x03U) <= LIGHT_EFFECT_END_ON;
+  }
+
+  RuleEffectConfig() { reset(); }
+};
 
 enum AnalogRangeTriggerMode : uint8_t {
   RANGE_ON_ENTER = 0, // Fire action when analog value enters [minValue .. maxValue]
@@ -225,6 +286,7 @@ struct RuleAction {
   RuleAnalogStepUnit stepUnit;
   bool actionState : 1;
   bool powerToggle : 1;
+  RuleEffectConfig effect;
   RuleCondition conditions[MAX_RULE_CONDITIONS_PER_ACTION];
 
   void reset() {
@@ -239,6 +301,7 @@ struct RuleAction {
     stepUnit = RULE_ANALOG_STEP_PERCENT;
     actionState = false;
     powerToggle = false;
+    effect.reset();
     for (uint8_t i = 0; i < MAX_RULE_CONDITIONS_PER_ACTION; ++i) {
       conditions[i].reset();
     }
@@ -256,6 +319,7 @@ struct AnalogRangeAction {
   RuleAnalogStepUnit stepUnit;
   bool actionState : 1;
   bool powerToggle : 1;
+  RuleEffectConfig effect;
 
   void reset() {
     targetValue = RULE_ANALOG_VALUE_UNSET;
@@ -266,6 +330,7 @@ struct AnalogRangeAction {
     stepUnit = RULE_ANALOG_STEP_PERCENT;
     actionState = false;
     powerToggle = false;
+    effect.reset();
   }
 
   RuleAction toRuleAction() const {
@@ -279,6 +344,7 @@ struct AnalogRangeAction {
     action.stepUnit = stepUnit;
     action.actionState = actionState;
     action.powerToggle = powerToggle;
+    action.effect = effect;
     return action;
   }
 

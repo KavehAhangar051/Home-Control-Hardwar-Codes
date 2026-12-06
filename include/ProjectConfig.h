@@ -203,7 +203,12 @@
 
 /// EventBus capacity (max distinct event types and max listeners per event)
 #ifndef ACHAEMENID_EVENT_BUS_MAX_EVENTS
-#define ACHAEMENID_EVENT_BUS_MAX_EVENTS 20
+#define ACHAEMENID_EVENT_BUS_MAX_EVENTS 24
+#endif
+
+/// Max concurrent hardware lighting effect slots (static .bss, ~448B total, zero heap)
+#ifndef ACHAEMENID_MAX_LIGHTING_EFFECT_SLOTS
+#define ACHAEMENID_MAX_LIGHTING_EFFECT_SLOTS 16
 #endif
 
 #ifndef ACHAEMENID_EVENT_BUS_MAX_LISTENERS

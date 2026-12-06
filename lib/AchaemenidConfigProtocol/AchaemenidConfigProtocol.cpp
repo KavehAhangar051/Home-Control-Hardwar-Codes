@@ -321,7 +321,8 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
             const int rawStep = kvp.getInt("sd", 10);
             const int rawUnit = kvp.getInt("su", RULE_ANALOG_STEP_PERCENT);
             const bool powerToggle = kvp.getInt("pt", 0) > 0;
-            const RuleAnalogMode analogMode = rawMode == RULE_ANALOG_MODE_STEP    ? RULE_ANALOG_MODE_STEP
+            const RuleAnalogMode analogMode = rawMode == RULE_ANALOG_MODE_EFFECT ? RULE_ANALOG_MODE_EFFECT
+                                              : rawMode == RULE_ANALOG_MODE_STEP ? RULE_ANALOG_MODE_STEP
                                               : rawMode == RULE_ANALOG_MODE_POWER ? RULE_ANALOG_MODE_POWER
                                                                                   : RULE_ANALOG_MODE_SET;
             const RuleAnalogStepUnit stepUnit =
@@ -366,6 +367,31 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
                     (analogMode == RULE_ANALOG_MODE_SET && hasAnalogVal) ? (targetVal > 0) : (kvp.getInt("ast", 1) > 0);
                 act.actionType = static_cast<RuleActionType>(kvp.getInt("atp", 0));
                 act.delay = kvp.getInt("dly", 0);
+                if (analogMode == RULE_ANALOG_MODE_EFFECT) {
+                  const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
+                  const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
+                  const int rawRepeat = kvp.getInt("fxr", 0);
+                  const int rawMin = kvp.getInt("fxmn", 0);
+                  const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
+                  const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
+                  const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
+                                                  ? MIN_EFFECT_INTERVAL_MS
+                                                  : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
+                  const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
+                  const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
+                                             ? EFFECT_PEAK_CURRENT
+                                             : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
+                  const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
+                  const LightingEffectEndBehavior fxEnd =
+                      (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
+                                                                     : LIGHT_EFFECT_END_RESTORE;
+                  act.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
+                  act.effect.repeatCount = static_cast<uint8_t>(
+                      rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
+                  act.effect.minPercent = static_cast<uint8_t>(clampedMin);
+                  act.effect.maxPercent = static_cast<uint8_t>(clampedMax);
+                  act.effect.setFlags(fxType, fxEnd);
+                }
                 parseTextConditions(kvp, act.conditions, act.conditionCount, act.conditionLogic);
                 activeSegPtr->rule.highActionCount++;
               }
@@ -384,6 +410,31 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
                     (analogMode == RULE_ANALOG_MODE_SET && hasAnalogVal) ? (targetVal > 0) : (kvp.getInt("ast", 0) > 0);
                 act.actionType = static_cast<RuleActionType>(kvp.getInt("atp", 0));
                 act.delay = kvp.getInt("dly", 0);
+                if (analogMode == RULE_ANALOG_MODE_EFFECT) {
+                  const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
+                  const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
+                  const int rawRepeat = kvp.getInt("fxr", 0);
+                  const int rawMin = kvp.getInt("fxmn", 0);
+                  const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
+                  const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
+                  const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
+                                                  ? MIN_EFFECT_INTERVAL_MS
+                                                  : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
+                  const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
+                  const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
+                                             ? EFFECT_PEAK_CURRENT
+                                             : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
+                  const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
+                  const LightingEffectEndBehavior fxEnd =
+                      (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
+                                                                     : LIGHT_EFFECT_END_RESTORE;
+                  act.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
+                  act.effect.repeatCount = static_cast<uint8_t>(
+                      rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
+                  act.effect.minPercent = static_cast<uint8_t>(clampedMin);
+                  act.effect.maxPercent = static_cast<uint8_t>(clampedMax);
+                  act.effect.setFlags(fxType, fxEnd);
+                }
                 parseTextConditions(kvp, act.conditions, act.conditionCount, act.conditionLogic);
                 activeSegPtr->rule.lowActionCount++;
               }
@@ -444,7 +495,8 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
             const int rawStep = kvp.getInt("sd", 10);
             const int rawUnit = kvp.getInt("su", RULE_ANALOG_STEP_PERCENT);
             const bool powerToggle = kvp.getInt("pt", 0) > 0;
-            const RuleAnalogMode analogMode = rawMode == RULE_ANALOG_MODE_STEP    ? RULE_ANALOG_MODE_STEP
+            const RuleAnalogMode analogMode = rawMode == RULE_ANALOG_MODE_EFFECT ? RULE_ANALOG_MODE_EFFECT
+                                              : rawMode == RULE_ANALOG_MODE_STEP ? RULE_ANALOG_MODE_STEP
                                               : rawMode == RULE_ANALOG_MODE_POWER ? RULE_ANALOG_MODE_POWER
                                                                                   : RULE_ANALOG_MODE_SET;
             const RuleAnalogStepUnit stepUnit =
@@ -475,6 +527,31 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
                 (analogMode == RULE_ANALOG_MODE_SET && hasAnalogValue) ? rawAval > 0 : kvp.getInt("ast", 1) > 0;
             action.actionType = static_cast<RuleActionType>(rawAtp);
             action.delay = static_cast<uint8_t>(rawDelay);
+            if (analogMode == RULE_ANALOG_MODE_EFFECT) {
+              const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
+              const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
+              const int rawRepeat = kvp.getInt("fxr", 0);
+              const int rawMin = kvp.getInt("fxmn", 0);
+              const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
+              const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
+              const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
+                                              ? MIN_EFFECT_INTERVAL_MS
+                                              : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
+              const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
+              const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
+                                         ? EFFECT_PEAK_CURRENT
+                                         : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
+              const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
+              const LightingEffectEndBehavior fxEnd =
+                  (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
+                                                                 : LIGHT_EFFECT_END_RESTORE;
+              action.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
+              action.effect.repeatCount = static_cast<uint8_t>(
+                  rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
+              action.effect.minPercent = static_cast<uint8_t>(clampedMin);
+              action.effect.maxPercent = static_cast<uint8_t>(clampedMax);
+              action.effect.setFlags(fxType, fxEnd);
+            }
           }
         }
       }
@@ -522,6 +599,31 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
             action.actionState = hasAnalogValue ? rawAval > 0 : (kvp.getInt("ast", 1) > 0);
             action.actionType = static_cast<RuleActionType>(rawAtp);
             action.delay = static_cast<uint8_t>(rawDelay);
+            if (analogMode == RULE_ANALOG_MODE_EFFECT) {
+              const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
+              const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
+              const int rawRepeat = kvp.getInt("fxr", 0);
+              const int rawMin = kvp.getInt("fxmn", 0);
+              const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
+              const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
+              const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
+                                              ? MIN_EFFECT_INTERVAL_MS
+                                              : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
+              const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
+              const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
+                                         ? EFFECT_PEAK_CURRENT
+                                         : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
+              const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
+              const LightingEffectEndBehavior fxEnd =
+                  (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
+                                                                 : LIGHT_EFFECT_END_RESTORE;
+              action.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
+              action.effect.repeatCount = static_cast<uint8_t>(
+                  rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
+              action.effect.minPercent = static_cast<uint8_t>(clampedMin);
+              action.effect.maxPercent = static_cast<uint8_t>(clampedMax);
+              action.effect.setFlags(fxType, fxEnd);
+            }
             if (isExit) {
               range.exitActionCount = 1;
             } else {
@@ -773,6 +875,17 @@ static uint16_t readUint16LE(const uint8_t* buf, size_t offset) {
   return static_cast<uint16_t>(buf[offset]) | (static_cast<uint16_t>(buf[offset + 1]) << 8);
 }
 
+static bool readBinaryEffectConfig(const uint8_t* payload, size_t len, size_t& offset, RuleEffectConfig& effect) {
+  if (offset + 6U > len) return false;
+  effect.intervalMs = readUint16LE(payload, offset);
+  effect.repeatCount = payload[offset + 2];
+  effect.minPercent = payload[offset + 3];
+  effect.maxPercent = payload[offset + 4];
+  effect.flags = payload[offset + 5];
+  offset += 6U;
+  return effect.isValid();
+}
+
 static bool readConditions(const uint8_t* payload, size_t len, size_t& offset, uint8_t condMeta,
                            RuleCondition* outConds, uint8_t& outCount, uint8_t& outLogic) {
   const uint8_t condCount = static_cast<uint8_t>(condMeta & 0x0FU);
@@ -820,7 +933,7 @@ static bool readDigitalRuleAction(const uint8_t* payload, size_t len, size_t& of
   if (!isValidManagedPin(targetPin) || !isValidDigitalHoldTime(holdTime) ||
       (!withAnalogTarget && (packedActionType & 0xFCU) != 0U) ||
       (withAnalogTarget && (packedActionType & 0xC0U) != 0U) || actionType > ACTION_FOR_DURATION ||
-      analogMode > RULE_ANALOG_MODE_POWER || (powerToggle && analogMode != RULE_ANALOG_MODE_POWER) || delay < 0 ||
+      analogMode > RULE_ANALOG_MODE_EFFECT || (powerToggle && analogMode != RULE_ANALOG_MODE_POWER) || delay < 0 ||
       delay > 60) {
     return false;
   }
@@ -829,9 +942,10 @@ static bool readDigitalRuleAction(const uint8_t* payload, size_t len, size_t& of
       analogMode == RULE_ANALOG_MODE_STEP
           ? (targetValue != 0 && targetValue >= -MAX_ANALOG_OUTPUT_VALUE && targetValue <= MAX_ANALOG_OUTPUT_VALUE &&
              (stepUnit != RULE_ANALOG_STEP_PERCENT || (targetValue >= -100 && targetValue <= 100)))
-          : (analogMode == RULE_ANALOG_MODE_POWER ? targetValue == RULE_ANALOG_VALUE_UNSET
-                                                  : (targetValue == RULE_ANALOG_VALUE_UNSET ||
-                                                     (targetValue >= 0 && targetValue <= MAX_ANALOG_OUTPUT_VALUE)));
+          : ((analogMode == RULE_ANALOG_MODE_POWER || analogMode == RULE_ANALOG_MODE_EFFECT)
+                 ? targetValue == RULE_ANALOG_VALUE_UNSET
+                 : (targetValue == RULE_ANALOG_VALUE_UNSET ||
+                    (targetValue >= 0 && targetValue <= MAX_ANALOG_OUTPUT_VALUE)));
   if (withAnalogTarget && !validTargetValue) return false;
 
   action.targetPin = static_cast<int8_t>(targetPin);
@@ -845,8 +959,13 @@ static bool readDigitalRuleAction(const uint8_t* payload, size_t len, size_t& of
   action.delay = static_cast<uint8_t>(delay);
 
   if (withConditions) {
-    return readConditions(payload, len, offset, condMeta, action.conditions, action.conditionCount,
-                          action.conditionLogic);
+    if (!readConditions(payload, len, offset, condMeta, action.conditions, action.conditionCount,
+                        action.conditionLogic)) {
+      return false;
+    }
+  }
+  if (analogMode == RULE_ANALOG_MODE_EFFECT) {
+    return readBinaryEffectConfig(payload, len, offset, action.effect);
   }
   return true;
 }
@@ -953,12 +1072,12 @@ bool parseBinaryAnalogRangeUpdate(const uint8_t* payload, size_t len, int& outIn
                 ? (targetValue != 0 && targetValue >= -MAX_ANALOG_OUTPUT_VALUE &&
                    targetValue <= MAX_ANALOG_OUTPUT_VALUE &&
                    (stepUnit != RULE_ANALOG_STEP_PERCENT || (targetValue >= -100 && targetValue <= 100)))
-                : (analogMode == RULE_ANALOG_MODE_POWER
+                : ((analogMode == RULE_ANALOG_MODE_POWER || analogMode == RULE_ANALOG_MODE_EFFECT)
                        ? targetValue == RULE_ANALOG_VALUE_UNSET
                        : (targetValue == RULE_ANALOG_VALUE_UNSET ||
                           (targetValue >= 0 && targetValue <= MAX_ANALOG_OUTPUT_VALUE)));
         if (!isValidManagedPin(targetPin) || (actionFlags & 0x80U) != 0U || actionType > ACTION_FOR_DURATION ||
-            analogMode > RULE_ANALOG_MODE_POWER || (powerToggle && analogMode != RULE_ANALOG_MODE_POWER) ||
+            analogMode > RULE_ANALOG_MODE_EFFECT || (powerToggle && analogMode != RULE_ANALOG_MODE_POWER) ||
             delay > 60 || !validTargetValue) {
           return false;
         }
@@ -972,6 +1091,9 @@ bool parseBinaryAnalogRangeUpdate(const uint8_t* payload, size_t len, int& outIn
         action.targetValue = targetValue;
         action.actionState =
             (analogMode == RULE_ANALOG_MODE_SET && targetValue >= 0) ? targetValue > 0 : (actionFlags & 0x01U) != 0U;
+        if (analogMode == RULE_ANALOG_MODE_EFFECT && !readBinaryEffectConfig(payload, len, offset, action.effect)) {
+          return false;
+        }
         return true;
       };
 

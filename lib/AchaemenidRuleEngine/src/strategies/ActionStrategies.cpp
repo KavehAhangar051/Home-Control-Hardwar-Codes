@@ -13,6 +13,12 @@ namespace rules {
 HOT_PATH static void applyState(int targetPin, bool stateToApply, int16_t analogValue, RuleContext& ctx) {
   if (ctx.pinManager == nullptr) return;
 
+  // Normal rule transition cancels any active lighting effect on this pin without overriding the new target state.
+  if (ctx.eventBus != nullptr) {
+    LightingEffectCommandEvent stopFx = LightingEffectCommandEvent::stopSingle(targetPin, false);
+    ctx.eventBus->dispatch(stopFx);
+  }
+
   // An independent automation transition supersedes any Dashboard auto-off timer.
   uniuno::TimerHandle autoOff = ctx.pinManager->getTimerIdByPin(targetPin);
   if (autoOff.isActive()) autoOff.cancel();
@@ -75,6 +81,18 @@ static int16_t resolveAnalogStepValue(PinManager* pinManager, int targetPin, int
   if (nextDuty > maxDuty) nextDuty = maxDuty;
   stateToApply = nextDuty > 0;
   return static_cast<int16_t>(nextDuty);
+}
+
+static void dispatchLightingEffectTrigger(int targetPin, const RuleEffectConfig& effectCfg, uint16_t durationSec,
+                                        RuleContext& ctx) {
+  if (ctx.pinManager == nullptr || ctx.eventBus == nullptr) return;
+
+  uniuno::TimerHandle autoOff = ctx.pinManager->getTimerIdByPin(targetPin);
+  if (autoOff.isActive()) autoOff.cancel();
+  ctx.pinManager->setTimerIdByPin(targetPin, uniuno::TimerHandle());
+
+  LightingEffectCommandEvent evt = LightingEffectCommandEvent::startSingle(targetPin, effectCfg, durationSec);
+  ctx.eventBus->dispatch(evt);
 }
 
 /**
@@ -190,6 +208,26 @@ HOT_PATH void ActionExecutor::executeUnchecked(const RuleAction& act, int source
       existingTimer.cancel();
       ctx.pinManager->setRuleActionTimerIdByPin(tPin, uniuno::TimerHandle());
     }
+  }
+
+  if (act.analogMode == RULE_ANALOG_MODE_EFFECT) {
+    const RuleEffectConfig fxCfg = act.effect;
+    if (act.actionType == ACTION_AFTER_DELAY && ctx.appTimer != nullptr && actDelay > 0 && actDelay <= 60) {
+      uniuno::TimerHandle delayedFx = ctx.appTimer->setTimeout(
+          [ctx, tPin, fxCfg]() mutable {
+            if (ctx.pinManager != nullptr) {
+              ctx.pinManager->setRuleActionTimerIdByPin(tPin, uniuno::TimerHandle());
+            }
+            dispatchLightingEffectTrigger(tPin, fxCfg, 0, ctx);
+          },
+          actDelay * 1000);
+      ctx.pinManager->setRuleActionTimerIdByPin(tPin, delayedFx);
+    } else {
+      const uint16_t durSec =
+          (act.actionType == ACTION_FOR_DURATION && actDelay > 0 && actDelay <= 60) ? static_cast<uint16_t>(actDelay) : 0;
+      dispatchLightingEffectTrigger(tPin, fxCfg, durSec, ctx);
+    }
+    return;
   }
 
   switch (act.actionType) {

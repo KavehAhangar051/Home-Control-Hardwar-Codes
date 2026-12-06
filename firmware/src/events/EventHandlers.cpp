@@ -112,6 +112,8 @@ auto onPinChangeRequest = [](PinStateChangeRequestEvent* evt) {
     return;
   }
 
+  lightingEffects.stopPin(evt->pin, false);
+
   bool changed = false;
   if (evt->analogValue >= 0 && pinManager.isAnalogOutputPin(evt->pin)) {
     changed = pinManager.setPinAnalogValue(evt->pin, static_cast<uint16_t>(evt->analogValue));
@@ -203,6 +205,9 @@ auto onSegmentAdd = [](SegmentAddRequestEvent* evt) {
  */
 auto onSegmentRemove = [](SegmentRemoveRequestEvent* evt) {
   if (evt == nullptr) return;
+  if (evt->pin >= 0) {
+    lightingEffects.stopPin(evt->pin, false);
+  }
   const bool success = pinManager.removeSegmentByIdOrPin(evt->id, evt->pin);
   if (success) {
     if (evt->pin >= 0) {
@@ -430,6 +435,7 @@ auto onConfigLoaded = [](ConfigLoadedEvent* evt) {
       }
     }
     if (evt->isSegmentsProvided()) {
+      lightingEffects.stopAll(false);
       pinManager.clearAllSegments();
       if (evt->rawConfigPayload != nullptr) {
         int applied = 0;
@@ -546,7 +552,38 @@ auto onNetworkStatus = [](NetworkStatusEvent* evt) {
   }
 };
 
+auto onLightingEffectCommand = [](LightingEffectCommandEvent* evt) {
+  if (evt == nullptr) return;
+  if (evt->isStart) {
+    lightingEffects.startBatch(*evt);
+  } else if (evt->pinCount == 0U) {
+    lightingEffects.stopAll(evt->applyEndBehavior, evt->endBehavior);
+  } else {
+    for (uint8_t i = 0; i < evt->pinCount && i < LightingEffectCommandEvent::MAX_PINS; ++i) {
+      lightingEffects.stopPin(evt->pins[i], evt->applyEndBehavior, evt->endBehavior);
+    }
+  }
+};
+
 void setupEventBus() {
+  lightingEffects.begin(
+      &pinManager,
+      [](int pin, bool state, int16_t analogValue, uint8_t resolution, bool syncCloudflare) {
+        PinStateChangedEvent changedEvt{pin, state, syncCloudflare, PinStateChangeOrigin::Automation, analogValue,
+                                      resolution};
+        eventBus.dispatch(changedEvt);
+      },
+      [](int pin, bool active, LightingEffectType effectType) {
+        char fxBuf[112];
+        const int len = std::snprintf(
+            fxBuf, sizeof(fxBuf), "{\"type\":\"lighting_effect\",\"pin\":%d,\"active\":%s,\"effect\":\"%s\"}", pin,
+            active ? "true" : "false", effectType == LIGHT_EFFECT_FADE ? "fade" : "blink");
+        if (len > 0) {
+          const size_t safeLen =
+              static_cast<size_t>(len) < sizeof(fxBuf) ? static_cast<size_t>(len) : (sizeof(fxBuf) - 1U);
+          publishLocalOrMqttState(fxBuf, safeLen);
+        }
+      });
   if (segmentStorageMutex == nullptr) {
     segmentStorageMutex = xSemaphoreCreateMutex();
     if (segmentStorageMutex == nullptr) {
@@ -571,4 +608,5 @@ void setupEventBus() {
   eventBus.on<StateSyncRequestEvent>(onStateSyncRequest);
   eventBus.on<NetworkStatusEvent>(onNetworkStatus);
   eventBus.on<CloudSyncRequestEvent>(onCloudSyncRequest);
+  eventBus.on<LightingEffectCommandEvent>(onLightingEffectCommand);
 }

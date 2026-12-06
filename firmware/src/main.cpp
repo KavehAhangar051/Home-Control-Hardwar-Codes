@@ -187,4 +187,9 @@ LOOP_IRAM_ATTR void loop() {
   // ⑤⑥ Digital & Analog inputs — single-pass APB GPIO poll + direct StaticFunction
   pinManager.processInputs(uniuno::s_cachedInputCb);
   pinManager.processAnalogInputs(uniuno::s_cachedAnalogCb);
+
+  // ⑦ Autonomous hardware lighting effects (2-cycle IRAM gate when idle)
+  if (UNLIKELY(lightingEffects.hasActive())) {
+    lightingEffects.process();
+  }
 }
