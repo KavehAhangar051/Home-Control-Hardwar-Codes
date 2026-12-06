@@ -567,8 +567,28 @@ auto onLightingEffectCommand = [](LightingEffectCommandEvent* evt) {
 
 void setupEventBus() {
   lightingEffects.begin(
-      &pinManager,
-      [](int pin, bool state, int16_t analogValue, uint8_t resolution, bool syncCloudflare) {
+      &pinManager, &executor,
+      [](int pin, bool state, int16_t analogValue, uint8_t resolution, bool syncCloudflare, bool isPeriodicTick) {
+        if (isPeriodicTick) {
+          // Fast periodic blink ticks broadcast over local LAN WebSocket without saturating QoS-1 MQTT TCP buffers.
+          if (wsServer != nullptr && wsServer->hasActiveDashboardClients()) {
+            char stateBuf[144];
+            const int len =
+                (analogValue >= 0)
+                    ? std::snprintf(
+                          stateBuf, sizeof(stateBuf),
+                          "{\"type\":\"pin_update\",\"pin\":%d,\"state\":%s,\"value\":%d,\"resolution\":%u,\"source\":\"automation\"}",
+                          pin, state ? "true" : "false", static_cast<int>(analogValue),
+                          static_cast<unsigned int>(resolution))
+                    : std::snprintf(stateBuf, sizeof(stateBuf),
+                                    "{\"type\":\"pin_update\",\"pin\":%d,\"state\":%s,\"source\":\"automation\"}", pin,
+                                    state ? "true" : "false");
+            if (len > 0) {
+              wsServer->broadcastState(stateBuf);
+            }
+          }
+          return;
+        }
         PinStateChangedEvent changedEvt{pin, state, syncCloudflare, PinStateChangeOrigin::Automation, analogValue,
                                       resolution};
         eventBus.dispatch(changedEvt);

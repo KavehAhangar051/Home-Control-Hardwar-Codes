@@ -4,29 +4,33 @@
 #include <Arduino.h>
 #include <AchaemenidConfigProtocol.h>
 #include <AppEvents.h>
+#include <Core/Async/Executor.h>
 #include <Optimization/CompilerTraits.h>
 #include <PinManager.h>
+#include <Timer/Optimization/TimerAsm.h>
 #include <stdint.h>
 
 namespace uniuno {
 
 /**
- * @brief Lightweight, zero-heap autonomous lighting effect engine for ESP32.
- * Supports:
- *  - LIGHT_EFFECT_BLINK (0): Digital/binary toggling at fixed intervalMs
+ * @brief Non-blocking, event-driven autonomous lighting effect engine for ESP32.
+ *
+ * Uses the custom `uniuno::Executor` Future scheduler (hardware CCOUNT fast-gate,
+ * zero-heap static SBO slot, 0% CPU when idle) and fixed-phase deadline tracking:
+ *  - LIGHT_EFFECT_BLINK (0): Digital/binary toggling on strict phase grid `intervalMs`
  *  - LIGHT_EFFECT_FADE  (1): Smooth integer linear fade (peak -> min -> peak) on PWM pins
- * Runs strictly within static DRAM (~448B) with an inline O(1) IRAM fast-gate in loop().
  */
 class LightingEffectManager {
 public:
   using StateChangedCallback = void (*)(int pin, bool state, int16_t analogValue, uint8_t resolution,
-                                        bool syncCloudflare);
+                                        bool syncCloudflare, bool isPeriodicTick);
   using EffectStatusCallback = void (*)(int pin, bool active, LightingEffectType effectType);
 
   LightingEffectManager() = default;
 
-  void begin(PinManager* pinMgr, StateChangedCallback onPinState, EffectStatusCallback onEffectStatus) {
+  void begin(PinManager* pinMgr, Executor* exec, StateChangedCallback onPinState, EffectStatusCallback onEffectStatus) {
     _pinManager = pinMgr;
+    _executor = exec;
     _onPinState = onPinState;
     _onEffectStatus = onEffectStatus;
   }
@@ -54,7 +58,7 @@ private:
     uint16_t lastAppliedDuty = 0xFFFF;
     uint16_t intervalMs = DEFAULT_EFFECT_INTERVAL_MS;
     uint32_t startedAtMs = 0;
-    uint32_t lastStepAtMs = 0;
+    uint32_t nextStepAtMs = 0;
     uint32_t durationMs = 0;
     bool active : 1;
     bool originalState : 1;
@@ -72,7 +76,7 @@ private:
       lastAppliedDuty = 0xFFFF;
       intervalMs = DEFAULT_EFFECT_INTERVAL_MS;
       startedAtMs = 0;
-      lastStepAtMs = 0;
+      nextStepAtMs = 0;
       durationMs = 0;
       active = false;
       originalState = false;
@@ -85,11 +89,16 @@ private:
   int findSlotByPin(int pin) const;
   int allocateSlot(int pin);
   void finishSlot(Slot& slot, bool applyEndBehavior, LightingEffectEndBehavior endOverride);
-  void applyHardwareBlink(Slot& slot, bool on, bool notifyRemote);
+  void applyHardwareBlink(Slot& slot, bool on, bool notifyRemote, bool isPeriodicTick);
   void applyHardwareFadeDuty(Slot& slot, uint16_t duty);
+  uint32_t computeNextDelayMs(uint32_t now) const;
+  void syncAsyncWorker(uint32_t now);
+  HOT_PATH AsyncResult<void> pollAsyncTask();
 
   Slot _slots[ACHAEMENID_MAX_LIGHTING_EFFECT_SLOTS];
   PinManager* _pinManager = nullptr;
+  Executor* _executor = nullptr;
+  TaskHandle _taskHandle{};
   StateChangedCallback _onPinState = nullptr;
   EffectStatusCallback _onEffectStatus = nullptr;
   uint8_t _activeCount = 0;
@@ -98,4 +107,3 @@ private:
 } // namespace uniuno
 
 #endif // LIGHTING_EFFECT_MANAGER_H
-
