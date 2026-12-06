@@ -68,6 +68,32 @@ public:
   }
 };
 
+static void parseTextEffectConfig(KeyValueParser& kvp, RuleEffectConfig& effect) {
+  const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
+  const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
+  const int rawRepeat = kvp.getInt("fxr", 0);
+  const int rawMin = kvp.getInt("fxmn", 0);
+  const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
+  const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
+  const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
+                                  ? MIN_EFFECT_INTERVAL_MS
+                                  : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
+  const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
+  const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
+                             ? EFFECT_PEAK_CURRENT
+                             : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
+  const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
+  const LightingEffectEndBehavior fxEnd =
+      (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
+                                                     : LIGHT_EFFECT_END_RESTORE;
+  effect.intervalMs = static_cast<uint16_t>(clampedInterval);
+  effect.repeatCount = static_cast<uint8_t>(
+      rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
+  effect.minPercent = static_cast<uint8_t>(clampedMin);
+  effect.maxPercent = static_cast<uint8_t>(clampedMax);
+  effect.setFlags(fxType, fxEnd);
+}
+
 static void parseTextConditions(KeyValueParser& kvp, RuleCondition* outConds, uint8_t& outCount, uint8_t& outLogic) {
   outCount = 0;
   outLogic = COND_LOGIC_AND;
@@ -334,7 +360,7 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
             const int16_t targetVal =
                 analogMode == RULE_ANALOG_MODE_STEP
                     ? static_cast<int16_t>(clampedStep)
-                    : (analogMode == RULE_ANALOG_MODE_POWER
+                    : ((analogMode == RULE_ANALOG_MODE_POWER || analogMode == RULE_ANALOG_MODE_EFFECT)
                            ? RULE_ANALOG_VALUE_UNSET
                            : (hasAnalogVal ? static_cast<int16_t>(rawAval) : RULE_ANALOG_VALUE_UNSET));
 
@@ -368,29 +394,7 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
                 act.actionType = static_cast<RuleActionType>(kvp.getInt("atp", 0));
                 act.delay = kvp.getInt("dly", 0);
                 if (analogMode == RULE_ANALOG_MODE_EFFECT) {
-                  const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
-                  const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
-                  const int rawRepeat = kvp.getInt("fxr", 0);
-                  const int rawMin = kvp.getInt("fxmn", 0);
-                  const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
-                  const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
-                  const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
-                                                  ? MIN_EFFECT_INTERVAL_MS
-                                                  : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
-                  const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
-                  const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
-                                             ? EFFECT_PEAK_CURRENT
-                                             : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
-                  const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
-                  const LightingEffectEndBehavior fxEnd =
-                      (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
-                                                                     : LIGHT_EFFECT_END_RESTORE;
-                  act.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
-                  act.effect.repeatCount = static_cast<uint8_t>(
-                      rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
-                  act.effect.minPercent = static_cast<uint8_t>(clampedMin);
-                  act.effect.maxPercent = static_cast<uint8_t>(clampedMax);
-                  act.effect.setFlags(fxType, fxEnd);
+                  parseTextEffectConfig(kvp, act.effect);
                 }
                 parseTextConditions(kvp, act.conditions, act.conditionCount, act.conditionLogic);
                 activeSegPtr->rule.highActionCount++;
@@ -411,29 +415,7 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
                 act.actionType = static_cast<RuleActionType>(kvp.getInt("atp", 0));
                 act.delay = kvp.getInt("dly", 0);
                 if (analogMode == RULE_ANALOG_MODE_EFFECT) {
-                  const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
-                  const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
-                  const int rawRepeat = kvp.getInt("fxr", 0);
-                  const int rawMin = kvp.getInt("fxmn", 0);
-                  const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
-                  const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
-                  const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
-                                                  ? MIN_EFFECT_INTERVAL_MS
-                                                  : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
-                  const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
-                  const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
-                                             ? EFFECT_PEAK_CURRENT
-                                             : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
-                  const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
-                  const LightingEffectEndBehavior fxEnd =
-                      (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
-                                                                     : LIGHT_EFFECT_END_RESTORE;
-                  act.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
-                  act.effect.repeatCount = static_cast<uint8_t>(
-                      rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
-                  act.effect.minPercent = static_cast<uint8_t>(clampedMin);
-                  act.effect.maxPercent = static_cast<uint8_t>(clampedMax);
-                  act.effect.setFlags(fxType, fxEnd);
+                  parseTextEffectConfig(kvp, act.effect);
                 }
                 parseTextConditions(kvp, act.conditions, act.conditionCount, act.conditionLogic);
                 activeSegPtr->rule.lowActionCount++;
@@ -508,7 +490,7 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
             const int16_t targetValue =
                 analogMode == RULE_ANALOG_MODE_STEP
                     ? static_cast<int16_t>(clampedStep)
-                    : (analogMode == RULE_ANALOG_MODE_POWER
+                    : ((analogMode == RULE_ANALOG_MODE_POWER || analogMode == RULE_ANALOG_MODE_EFFECT)
                            ? RULE_ANALOG_VALUE_UNSET
                            : (hasAnalogValue ? static_cast<int16_t>(rawAval) : RULE_ANALOG_VALUE_UNSET));
             int rawAtp = kvp.getInt("atp", 0);
@@ -528,29 +510,7 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
             action.actionType = static_cast<RuleActionType>(rawAtp);
             action.delay = static_cast<uint8_t>(rawDelay);
             if (analogMode == RULE_ANALOG_MODE_EFFECT) {
-              const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
-              const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
-              const int rawRepeat = kvp.getInt("fxr", 0);
-              const int rawMin = kvp.getInt("fxmn", 0);
-              const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
-              const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
-              const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
-                                              ? MIN_EFFECT_INTERVAL_MS
-                                              : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
-              const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
-              const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
-                                         ? EFFECT_PEAK_CURRENT
-                                         : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
-              const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
-              const LightingEffectEndBehavior fxEnd =
-                  (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
-                                                                 : LIGHT_EFFECT_END_RESTORE;
-              action.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
-              action.effect.repeatCount = static_cast<uint8_t>(
-                  rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
-              action.effect.minPercent = static_cast<uint8_t>(clampedMin);
-              action.effect.maxPercent = static_cast<uint8_t>(clampedMax);
-              action.effect.setFlags(fxType, fxEnd);
+              parseTextEffectConfig(kvp, action.effect);
             }
           }
         }
@@ -599,31 +559,6 @@ bool AchaemenidConfigProtocol::parseStream(const char* payload, ConfigHeaderResu
             action.actionState = hasAnalogValue ? rawAval > 0 : (kvp.getInt("ast", 1) > 0);
             action.actionType = static_cast<RuleActionType>(rawAtp);
             action.delay = static_cast<uint8_t>(rawDelay);
-            if (analogMode == RULE_ANALOG_MODE_EFFECT) {
-              const int rawType = kvp.getInt("fx", LIGHT_EFFECT_BLINK);
-              const int rawInterval = kvp.getInt("fxi", DEFAULT_EFFECT_INTERVAL_MS);
-              const int rawRepeat = kvp.getInt("fxr", 0);
-              const int rawMin = kvp.getInt("fxmn", 0);
-              const int rawMax = kvp.getInt("fxmx", EFFECT_PEAK_CURRENT);
-              const int rawEnd = kvp.getInt("fxe", LIGHT_EFFECT_END_RESTORE);
-              const int clampedInterval = rawInterval < MIN_EFFECT_INTERVAL_MS
-                                              ? MIN_EFFECT_INTERVAL_MS
-                                              : (rawInterval > MAX_EFFECT_INTERVAL_MS ? MAX_EFFECT_INTERVAL_MS : rawInterval);
-              const int clampedMin = rawMin < 0 ? 0 : (rawMin > 100 ? 100 : rawMin);
-              const int clampedMax = (rawMax == EFFECT_PEAK_CURRENT)
-                                         ? EFFECT_PEAK_CURRENT
-                                         : (rawMax < clampedMin ? clampedMin : (rawMax > 100 ? 100 : rawMax));
-              const LightingEffectType fxType = (rawType == LIGHT_EFFECT_FADE) ? LIGHT_EFFECT_FADE : LIGHT_EFFECT_BLINK;
-              const LightingEffectEndBehavior fxEnd =
-                  (rawEnd >= 0 && rawEnd <= LIGHT_EFFECT_END_ON) ? static_cast<LightingEffectEndBehavior>(rawEnd)
-                                                                 : LIGHT_EFFECT_END_RESTORE;
-              action.effect.intervalMs = static_cast<uint16_t>(clampedInterval);
-              action.effect.repeatCount = static_cast<uint8_t>(
-                  rawRepeat < 0 ? 0 : (rawRepeat > MAX_EFFECT_REPEAT_COUNT ? MAX_EFFECT_REPEAT_COUNT : rawRepeat));
-              action.effect.minPercent = static_cast<uint8_t>(clampedMin);
-              action.effect.maxPercent = static_cast<uint8_t>(clampedMax);
-              action.effect.setFlags(fxType, fxEnd);
-            }
             if (isExit) {
               range.exitActionCount = 1;
             } else {
