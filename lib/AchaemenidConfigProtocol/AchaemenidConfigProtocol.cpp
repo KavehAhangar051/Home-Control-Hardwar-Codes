@@ -1056,7 +1056,11 @@ bool parseBinaryAnalogRangeUpdate(const uint8_t* payload, size_t len, int& outIn
       action.delay = delay;
       action.targetValue = targetValue;
       action.actionType = static_cast<RuleActionType>(actionType);
-      action.actionState = targetValue != RULE_ANALOG_VALUE_UNSET ? targetValue > 0 : actionState;
+      action.analogMode = static_cast<RuleAnalogMode>(analogMode);
+      action.stepUnit = static_cast<RuleAnalogStepUnit>(stepUnit);
+      action.powerToggle = powerToggle;
+      action.actionState =
+          (analogMode == RULE_ANALOG_MODE_SET && targetValue != RULE_ANALOG_VALUE_UNSET) ? targetValue > 0 : actionState;
       range.exitActionCount = 1;
     } else {
       AnalogRangeAction& action = range.onEnterActions[0];
@@ -1064,7 +1068,11 @@ bool parseBinaryAnalogRangeUpdate(const uint8_t* payload, size_t len, int& outIn
       action.delay = delay;
       action.targetValue = targetValue;
       action.actionType = static_cast<RuleActionType>(actionType);
-      action.actionState = targetValue != RULE_ANALOG_VALUE_UNSET ? targetValue > 0 : actionState;
+      action.analogMode = static_cast<RuleAnalogMode>(analogMode);
+      action.stepUnit = static_cast<RuleAnalogStepUnit>(stepUnit);
+      action.powerToggle = powerToggle;
+      action.actionState =
+          (analogMode == RULE_ANALOG_MODE_SET && targetValue != RULE_ANALOG_VALUE_UNSET) ? targetValue > 0 : actionState;
       range.enterActionCount = 1;
     }
     if (withConditions && !readConditions(payload, len, offset, conditionMeta, range.conditions, range.conditionCount,
