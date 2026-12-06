@@ -98,3 +98,4 @@ private:
 } // namespace uniuno
 
 #endif // LIGHTING_EFFECT_MANAGER_H
+
