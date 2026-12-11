@@ -55,6 +55,9 @@ add_executable(firmware_benchmarks
   ${FIRMWARE_LIB_SOURCES})
 
 target_compile_features(firmware_benchmarks PRIVATE cxx_std_14)
+# test/mocks/Arduino.h defines strlcpy, which clashes with glibc's fortified inline strlcpy
+# that recent distro compilers enable by default at -O2.
+target_compile_options(firmware_benchmarks PRIVATE -U_FORTIFY_SOURCE)
 set_target_properties(firmware_benchmarks PROPERTIES CXX_EXTENSIONS ON)
 
 target_compile_definitions(firmware_benchmarks PRIVATE
