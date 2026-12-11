@@ -1,5 +1,7 @@
 # Achaemenid IoT Node — ESP32 Firmware & Tooling
 
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/KavehAhangar051/Home-Control-Hardwar-Codes?utm_source=badge)
+
 فریم‌ور ماژولار، رویدادمحور (Event-Driven) و کم‌تأخیر برای نودهای خانه هوشمند مبتنی بر **ESP32** با معماری Zero-Heap در مسیرهای داغ (Hot Paths)، پشتیبانی هم‌زمان از **MQTT**، **WebSocket امن (WSS)**، سرور **WebSocket محلی**، **Captive Portal + mDNS**، موتور قوانین پیشرفته (**Rule Engine v2**) و نودهای کمکی (**Virtual Segments / Aux Nodes**).
 
 ---
@@ -24,6 +26,7 @@
 │   ├── GpioSwitch/               # کنترل کلیدهای دیجیتال (Active-High / Active-Low)
 │   └── PinManager/               # رجیستری پین‌ها، اسکن بیتی GPIO، تایمرهای Auto-Off و خروجی State JSON
 ├── include/                      # لایه‌های پایه و کتابخانه‌های بهینه‌سازی‌شده (Optimization، Events، Timer، AsyncTCP، WiFi، ...)
+├── benchmarks/                   # بنچمارک‌های میزبان (google_benchmark + CodSpeed) برای پارسرها، PinManager و RuleEngine
 ├── test/                         # ۹ مجموعه تست بومی (۱۴۴ تست در هر دو محیط native و native_core3)
 ├── .github/workflows/ci.yml      # پایپ‌لاین CI (فرمت، تست‌های بومی، clang-tidy، بیلد Core v2/v3 و وب)
 ├── docs/                         # مستندات فنی پروتکل‌ها، داشبورد، حافظه و ابزارهای Clang
@@ -75,6 +78,25 @@ bun run r -- bash ./tools/cpp.sh lint
 ```
 
 جزئیات کامل تنظیمات، قوانین فعال و رفع باگ‌های انجام‌شده با Clang در [`docs/CLANG_TOOLING_GUIDE.md`](docs/CLANG_TOOLING_GUIDE.md) مستند شده است.
+
+---
+
+## بنچمارک‌های کارایی (CodSpeed)
+
+پوشه `benchmarks/` بنچمارک‌های `google_benchmark` (نسخه CodSpeed) را برای منطق مستقل از سخت‌افزار فریم‌ور دارد. این بنچمارک‌ها روی میزبان (Host) و با همان سورس‌ها و Mockهای محیط `native` کامپایل می‌شوند:
+
+- پارسر متنی `ESP_CFG_V2` (`parse` و `parseStream`) و کدک‌های باینری قوانین (`0x0B` و `0x14`)
+- `ConfigApplier::apply`، خروجی State JSON و مسیر نوشتن پین‌ها در `PinManager`
+- `RuleEngine` برای فشردن/رهاکردن کلید و قوانین چندبازه‌ای آنالوگ
+
+ساخت و اجرا (CMake و کامپایلر C++ لازم است):
+
+```bash
+bun run bench:build                      # یا: bash ./tools/bench.sh
+codspeed run -m simulation -- ./benchmarks/build/firmware_benchmarks
+```
+
+بدون CLI مربوط به CodSpeed، با `CODSPEED_MODE=off bash ./tools/bench.sh` یک باینری معمولی `google_benchmark` ساخته می‌شود. ورک‌فلو `.github/workflows/codspeed.yml` همین بنچمارک‌ها را روی هر Pull Request و هر push به `main` اجرا می‌کند و نتیجه را در [CodSpeed](https://app.codspeed.io/KavehAhangar051/Home-Control-Hardwar-Codes) گزارش می‌دهد. این اعداد زمان CPU شبیه‌سازی‌شده روی x86 هستند، نه زمان واقعی روی ESP32؛ برای مقایسه نسبی تغییرات کد به کار می‌روند.
 
 ---
 
