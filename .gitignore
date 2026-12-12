@@ -16,3 +16,6 @@
 compile_commands.json
 __pycache__/
 *.py[cod]
+
+# Host benchmark build output (benchmarks/CMakeLists.txt)
+benchmarks/build*/
